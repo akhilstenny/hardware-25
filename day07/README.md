@@ -21,3 +21,37 @@ Our 'bne t1,x0,loop' sits at '0x10' and 'loop' is at '0x08' (offset '-8' bytes).
 -Loop body: 3 instructions('add','addi','bne') x 10 passes=30 instructions
 -Total 32 instructions
 On single cycle processor every instruction finisihed in 1 clock cycles so the whole program takes 32 clock cycles
+
+
+## Instruction Decode Notes (RV32I)
+
+### `0x006282b3` — `add x5, x5, x6` (R-type)
+
+Binary: `0000 0000 0110 0010 1000 0010 1011 0011`
+
+| Field | Bits | Binary | Value |
+| :--- | :---: | :---: | :--- |
+| `funct7` | `[31:25]` | `0000000` | `0x00` (`add`) |
+| `rs2` | `[24:20]` | `00110` | `x6` (`t1`) |
+| `rs1` | `[19:15]` | `00101` | `x5` (`t0`) |
+| `funct3` | `[14:12]` | `000` | `0` (`add`/`sub` family) |
+| `rd` | `[11:7]` | `00101` | `x5` (`t0`) |
+| `opcode` | `[6:0]` | `0110011` | `0x33` (R-type ALU) |
+
+### `0xfff30313` — `addi x6, x6, -1` (I-type)
+
+Binary: `1111 1111 1111 0011 0000 0011 0001 0011`
+
+| Field | Bits | Binary | Value |
+| :--- | :---: | :---: | :--- |
+| `imm[11:0]` | `[31:20]` | `111111111111` | `0xfff` (`-1`, sign-extended to `0xffffffff`) |
+| `rs1` | `[19:15]` | `00110` | `x6` (`t1`) |
+| `funct3` | `[14:12]` | `000` | `0` (`addi`) |
+| `rd` | `[11:7]` | `00110` | `x6` (`t1`) |
+| `opcode` | `[6:0]` | `0010011` | `0x13` (I-type ALU immediate) |
+
+### The `instr[30]` rule (`add` / `sub` vs `addi`)
+
+- For R-type (`opcode = 7'b0110011`, `funct3 = 3'b000`), `add` and `sub` are separated by `funct7` (`0000000` vs `0100000`) — specifically **`instr[30]`** (`0` = `add`, `1` = `sub`).
+- For I-type (`opcode = 7'b0010011`, `funct3 = 3'b000`), there is **no `funct7` field**: bits `[31:20]` hold `imm[11:0]`, so `instr[30]` is `imm[10]`. In `0xfff30313` (`-1`), `instr[30]` is `1`.
+- Checking `instr[30]` without gating on the opcode (e.g., `opcode[5] & instr[30]`) mis-decodes `addi x6, x6, -1` as subtraction (`x6 - (-1) = x6 + 1`). Shift-immediates (`srli`/`srai`, `funct3 = 3'b101`) are the I-type exception where `instr[30]` is a control bit.
